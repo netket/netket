@@ -123,6 +123,28 @@ def test_linear_operator():
     )
 
 
+@pytest.mark.parametrize("sparse", [True, False])
+@pytest.mark.parametrize("append_trace", [True, False])
+def test_linear_operator_real_density_matrix(sparse, append_trace):
+    # A real density matrix can have a complex time derivative, so the
+    # lazy operator must promote the result dtype instead of allocating
+    # with the (real) input dtype.
+    hilbert = nk.hilbert.Qubit(N=1)
+    ha = nk.operator.LocalOperator(hilbert, np.array([[0.0, 1.0], [1.0, 0.0]]), [0])
+    lind = nk.operator.LocalLiouvillian(ha)
+    rho = np.array([1.0, 0.0, 0.0, 0.0])
+
+    l_op = lind.to_linear_operator(sparse=sparse, append_trace=append_trace)
+    rho_vec = np.append(rho, 1.0) if append_trace else rho
+    res = l_op @ rho_vec
+
+    expected = lind.to_sparse() @ rho
+    assert np.iscomplexobj(res)
+    np.testing.assert_allclose(res[: rho.size], expected)
+    if append_trace:
+        assert res[-1] == approx(1.0)
+
+
 dtypes_r = [np.float32, np.float64]
 dtypes_c = [np.complex64, np.complex128]
 dtypes = dtypes_r + dtypes_c
