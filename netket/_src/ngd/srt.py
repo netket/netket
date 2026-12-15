@@ -10,6 +10,8 @@ from netket import config
 from netket.utils import timing
 from netket.utils.types import Array
 
+from netket._src.ngd.kwargs import wrap_solver_in_matrix_dtype
+
 
 @timing.timed
 @partial(
@@ -17,6 +19,7 @@ from netket.utils.types import Array
     static_argnames=(
         "solver_fn",
         "mode",
+        "sr_dtype",
     ),
 )
 def _compute_srt_update(
@@ -30,7 +33,11 @@ def _compute_srt_update(
     momentum: float | Array | None = None,
     old_updates: Array | None = None,
     params_structure,
+    sr_dtype=None,
 ):
+    # Solve in the metric's dtype: rhs cast to it, always returns (x, info).
+    solver_fn = wrap_solver_in_matrix_dtype(solver_fn)
+
     if momentum is not None:
         dv -= momentum * (O_L @ old_updates)
 
@@ -49,9 +56,10 @@ def _compute_srt_update(
             dv, NamedSharding(jax.sharding.get_abstract_mesh(), P())
         )
 
-    # This does the contraction (ns, #np) x (#np, ns) -> (ns, ns).
+    # This does the contraction (ns, #np) x (#np, ns) -> (ns, ns), in sr_dtype.
     # When using sharding the sum over #ns is done automatically.
     # When using MPI we need to do it manually with an allreduce_sum.
+    O_LT = nkjax.astype_with_precision(O_LT, sr_dtype)
     matrix = O_LT @ O_LT.T
     matrix_side = matrix.shape[-1]  # * it can be ns or 2*ns, depending on mode
 
@@ -65,15 +73,10 @@ def _compute_srt_update(
             shifted_matrix, jnp.full_like(shifted_matrix, proj_reg / matrix_side)
         )
 
-    aus_vector = solver_fn(shifted_matrix, dv)
-
-    # Some solvers return a tuple, some others do not.
-    if isinstance(aus_vector, tuple):
-        aus_vector, info = aus_vector
-        if info is None:
-            info = {}
-    else:
-        info = {}
+    aus_vector, info = solver_fn(shifted_matrix, dv)
+    # Back-project in the Jacobian's dtype (a mixed-dtype product would promote,
+    # and copy, the whole Jacobian).
+    aus_vector = aus_vector.astype(O_L.dtype)
 
     # (np, #ns) x (#ns) -> (np).
     updates = O_L.T @ aus_vector

@@ -20,6 +20,8 @@ from ._utils_dtype import (
     dtype_real,
     maybe_promote_to_complex,
     canonicalize_dtypes,
+    dtype_with_precision,
+    astype_with_precision,
 )
 
 from ._utils_tree import (

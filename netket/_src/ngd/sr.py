@@ -11,6 +11,7 @@ from netket.utils.types import Array
 from netket import config
 
 from netket._src.ngd.kwargs import ensure_accepts_kwargs
+from netket._src.ngd.kwargs import wrap_solver_in_matrix_dtype
 
 
 @partial(
@@ -18,6 +19,7 @@ from netket._src.ngd.kwargs import ensure_accepts_kwargs
     static_argnames=(
         "solver_fn",
         "mode",
+        "sr_dtype",
     ),
 )
 def _compute_sr_update(
@@ -31,37 +33,37 @@ def _compute_sr_update(
     momentum: float | Array | None = None,
     old_updates: Array | None = None,
     params_structure,
+    sr_dtype=None,
 ):
     # We concretize the solver function to ensure it accepts the additional argument `dv`.
     # Typically solvers only accept the matrix and the right-hand side.
     solver_fn = ensure_accepts_kwargs(solver_fn, "dv")
+    # Solve in the metric's dtype: rhs cast to it, always returns (x, info).
+    solver_fn = wrap_solver_in_matrix_dtype(solver_fn)
 
     if proj_reg is not None:
         raise ValueError("proj_reg not implemented for SR")
 
+    # The force and the QGT are contracted in sr_dtype.
+    O = nkjax.astype_with_precision(O_L, sr_dtype)
+    dv = dv.astype(O.dtype)
+
     # (np, #ns) x (#ns) -> (np) - where the sum over #ns is done automatically
-    F = O_L.T @ dv
+    F = O.T @ dv
 
     # Add momentum term to F: F + λ μ dθ_{i-1}
     if momentum is not None:
         F = F + diag_shift * momentum * old_updates
 
     # This does the contraction (np, #ns) x (#ns, np) -> (np, np).
-    matrix = O_L.T @ O_L
+    matrix = O.T @ O
     matrix_side = matrix.shape[-1]  # * it can be ns or 2*ns, depending on mode
 
     shifted_matrix = jax.lax.add(
         matrix, diag_shift * jnp.eye(matrix_side, dtype=matrix.dtype)
     )
-    updates = solver_fn(shifted_matrix, F, dv=dv)
-
-    # Some solvers return a tuple, some others do not.
-    if isinstance(updates, tuple):
-        updates, info = updates
-        if info is None:
-            info = {}
-    else:
-        info = {}
+    updates, info = solver_fn(shifted_matrix, F, dv=dv)
+    updates = updates.astype(O_L.dtype)
 
     if momentum is not None:
         old_updates = updates

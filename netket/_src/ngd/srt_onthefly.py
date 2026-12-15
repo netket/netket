@@ -16,6 +16,7 @@ from netket.utils import timing
 from netket.utils.types import Array
 
 from netket.jax import _ntk as nt
+from netket._src.ngd.kwargs import wrap_solver_in_matrix_dtype
 
 
 @timing.timed
@@ -26,6 +27,7 @@ from netket.jax import _ntk as nt
         "solver_fn",
         "chunk_size",
         "mode",
+        "sr_dtype",
     ),
 )
 def srt_onthefly(
@@ -43,11 +45,15 @@ def srt_onthefly(
     old_updates: Array | None = None,
     chunk_size: int | None = None,
     weights: Array | None = None,
+    sr_dtype=None,
 ):
     if weights is not None:
         raise NotImplementedError(
             "Weighted samples are not yet supported in srt_onthefly."
         )
+
+    # Solve in the metric's dtype: rhs cast to it, always returns (x, info).
+    solver_fn = wrap_solver_in_matrix_dtype(solver_fn)
 
     N_mc = local_energies.size
 
@@ -129,6 +135,7 @@ def srt_onthefly(
         f=_apply_fn,
         trace_axes=(),
         vmap_axes=0,
+        contraction_dtype=sr_dtype,
     )
 
     def jacobian_contraction(
@@ -238,15 +245,7 @@ def srt_onthefly(
     if proj_reg is not None:
         ntk_shifted = ntk_shifted + proj_reg / N_mc
 
-    # some solvers return a tuple, some others do not.
-    aus_vector = solver_fn(ntk_shifted, dv)
-
-    if isinstance(aus_vector, tuple):
-        aus_vector, info = aus_vector
-        if info is None:
-            info = {}
-    else:
-        info = {}
+    aus_vector, info = solver_fn(ntk_shifted, dv)
 
     if config.netket_sharding:
         aus_vector = jax.lax.with_sharding_constraint(
@@ -284,7 +283,9 @@ def srt_onthefly(
         nondiff_argnums=(1, 2),
     )
 
-    (updates,) = vjp_fun(aus_vector)  # pytree [N_params,]
+    # The cotangent must have the output's dtype (f64 for a float32 model).
+    out_dtype = jax.eval_shape(_apply_fn, parameters_real, samples, model_state).dtype
+    (updates,) = vjp_fun(aus_vector.astype(out_dtype))  # pytree [N_params,]
 
     if momentum is not None:
         updates = tree_map(lambda x, y: x + momentum * y, updates, old_updates)
