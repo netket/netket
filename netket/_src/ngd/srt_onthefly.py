@@ -136,6 +136,7 @@ def srt_onthefly(
         trace_axes=(),
         vmap_axes=0,
         contraction_dtype=sr_dtype,
+        contraction_precision=jax.lax.Precision.HIGHEST,  # see srt.py
     )
 
     def jacobian_contraction(

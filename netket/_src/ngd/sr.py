@@ -49,14 +49,15 @@ def _compute_sr_update(
     dv = dv.astype(O.dtype)
 
     # (np, #ns) x (#ns) -> (np) - where the sum over #ns is done automatically
-    F = O.T @ dv
+    # HIGHEST: no TF32 for a float32 metric (see srt.py).
+    F = jnp.matmul(O.T, dv, precision=jax.lax.Precision.HIGHEST)
 
     # Add momentum term to F: F + λ μ dθ_{i-1}
     if momentum is not None:
         F = F + diag_shift * momentum * old_updates
 
     # This does the contraction (np, #ns) x (#ns, np) -> (np, np).
-    matrix = O.T @ O
+    matrix = jnp.matmul(O.T, O, precision=jax.lax.Precision.HIGHEST)
     matrix_side = matrix.shape[-1]  # * it can be ns or 2*ns, depending on mode
 
     shifted_matrix = jax.lax.add(
