@@ -99,6 +99,27 @@ def maybe_promote_to_complex(*types):
         return main_typ
 
 
+def dtype_with_precision(typ, precision):
+    """
+    The real floating dtype `precision`, promoted to its complex counterpart if
+    `typ` is complex. `precision=None` returns `typ` unchanged.
+    """
+    if precision is None:
+        return _normalize_dtype(typ)
+    precision = _normalize_dtype(precision)
+    if not np.issubdtype(precision, np.floating):
+        raise TypeError(f"precision must be a real floating dtype, got {precision}")
+    return maybe_promote_to_complex(precision, _normalize_dtype(typ))
+
+
+def astype_with_precision(x, precision):
+    """
+    Cast `x` to the floating precision `precision`, keeping it complex if it is
+    complex (see :func:`dtype_with_precision`). `precision=None` is a no-op.
+    """
+    return x.astype(dtype_with_precision(x.dtype, precision))
+
+
 def canonicalize_dtypes(*values, dtype=None):
     """
     Return the canonicalised result dtype of an operation combining several

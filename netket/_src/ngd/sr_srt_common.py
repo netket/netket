@@ -99,6 +99,7 @@ def _prepare_input(
         "mode",
         "chunk_size",
         "use_ntk",
+        "sr_dtype",
     ),
 )
 def _sr_srt_common(
@@ -117,6 +118,7 @@ def _sr_srt_common(
     chunk_size: int | None = None,
     use_ntk: bool = False,
     weights: Array | None = None,
+    sr_dtype=None,
 ):
     r"""
     Compute the SR/Natural gradient update for the model specified by
@@ -135,6 +137,8 @@ def _sr_srt_common(
         linear_solver: Callable to solve the linear problem associated to the updates of the parameters.
         mode: The mode used to compute the jacobian of the variational state. Can be `'real'` or `'complex'` (defaults to the dtype of the output of the model).
         weights: Importance sampling weights for the samples. If `None`, uniform weights are assumed.
+        sr_dtype: dtype in which the metric is contracted and the linear system solved
+            (see `netket.driver.VMC_SR`); `None` keeps the Jacobian's dtype.
 
     Returns:
         The new parameters, the old updates, and the info dictionary.
@@ -183,6 +187,7 @@ def _sr_srt_common(
         momentum=momentum,
         old_updates=old_updates,
         params_structure=_params_structure,
+        sr_dtype=sr_dtype,
     )
 
     return unravel_params_fn(updates), old_updates, info

@@ -3,6 +3,8 @@ import inspect
 from collections.abc import Callable
 from functools import partial
 
+import jax
+
 
 def ensure_accepts_kwargs(f: Callable, kwarg_name: str):
     """
@@ -40,3 +42,17 @@ def ensure_accepts_kwargs(f: Callable, kwarg_name: str):
             concretized_func = partial(concretized_func, *f.args, **f.keywords)
 
         return concretized_func
+
+
+def wrap_solver_in_matrix_dtype(solver_fn: Callable) -> Callable:
+    """Wrap ``solver_fn`` to solve in the matrix's dtype: the wrapped solver casts
+    ``rhs`` to ``matrix.dtype`` and always returns ``(x, info)``."""
+
+    def solver_in_matrix_dtype(
+        matrix: jax.Array, rhs: jax.Array, **kwargs
+    ) -> tuple[jax.Array, dict]:
+        out = solver_fn(matrix, rhs.astype(matrix.dtype), **kwargs)
+        x, info = out if isinstance(out, tuple) else (out, None)
+        return x, {} if info is None else info
+
+    return solver_in_matrix_dtype
