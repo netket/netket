@@ -60,7 +60,12 @@ def _compute_srt_update(
     # When using sharding the sum over #ns is done automatically.
     # When using MPI we need to do it manually with an allreduce_sum.
     O_LT = nkjax.astype_with_precision(O_LT, sr_dtype)
-    matrix = O_LT @ O_LT.T
+    # HIGHEST: true float32 products for a float32 metric. By default, GPUs round
+    # float32 matmul inputs to TF32 (10-bit mantissa), which loses the small
+    # eigenvalues the diagonal shift regularises; float64 is unaffected. Costs
+    # about as much as float64 on H100/H200; a 3-pass TF32 dot algorithm
+    # (jax.lax.DotAlgorithmPreset.TF32_TF32_F32_X3) is a faster near-float32 option.
+    matrix = jnp.matmul(O_LT, O_LT.T, precision=jax.lax.Precision.HIGHEST)
     matrix_side = matrix.shape[-1]  # * it can be ns or 2*ns, depending on mode
 
     shifted_matrix = jax.lax.add(

@@ -118,6 +118,7 @@ def empirical_ntk_by_jacobian(
     diagonal_axes: Axes = (),
     vmap_axes: VMapAxes = None,
     contraction_dtype: Any = None,
+    contraction_precision: Any = None,
     **kwargs,
 ) -> EmpiricalKernelFn:
     r"""Returns a function to draw a single sample the NTK of a given network `f`.
@@ -216,6 +217,10 @@ def empirical_ntk_by_jacobian(
         dtype in which the Jacobian blocks are contracted (its complex
         counterpart for complex Jacobians); `None` keeps their own dtype.
 
+      contraction_precision:
+        `jax.lax.Precision` of the contraction (`None`: the backend default,
+        e.g. TF32 for float32 inputs on recent NVIDIA GPUs).
+
     Returns:
       A function `ntk_fn` that computes the empirical ntk.
     """
@@ -230,7 +235,10 @@ def empirical_ntk_by_jacobian(
         def contract(x, y):
             param_axes = list(range(x.ndim))[ndim:]
             contract_axes = _trace_axes + param_axes
-            return _dot_general(x, y, contract_axes, _diagonal_axes) / size
+            return (
+                _dot_general(x, y, contract_axes, _diagonal_axes, contraction_precision)
+                / size
+            )
 
         return jax.tree.reduce(operator.add, jax.tree.map(contract, j1, j2))
 
