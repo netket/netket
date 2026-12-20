@@ -12,6 +12,8 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+# ruff: noqa: E402
+
 """
 Serializers for NetKet types, registered with nqxpack.
 
@@ -267,9 +269,7 @@ def serialize_ParallelTemperingSampler(sampler):
     return data
 
 
-register_serialization(
-    ParallelTemperingSampler, serialize_ParallelTemperingSampler
-)
+register_serialization(ParallelTemperingSampler, serialize_ParallelTemperingSampler)
 
 
 # ---------------------------------------------------------------------------

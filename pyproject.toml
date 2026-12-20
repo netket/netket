@@ -171,3 +171,8 @@ ignore = ["E501", "E731", "E721", "E701", "E741", "UP007", "UP035", "UP046", "UP
 "Examples/" = ["F401"]
 "docs/sphinx_extensions/*" = ["UP", "D"]
 "!netket/utils/*.py" = ["TID252"]
+
+[tool.uv.sources]
+# TODO: Remove this override once nqxpack>=0.2.0 is released on PyPI
+# (NeuralQXLab/nqxpack PR #11 pending).
+nqxpack = { git = "https://github.com/NeuralQXLab/nqxpack", branch = "move-netket-serialization-to-netket" }
