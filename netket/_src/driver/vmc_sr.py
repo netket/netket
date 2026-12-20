@@ -5,6 +5,7 @@ from warnings import warn
 import jax
 import jax.numpy as jnp
 from jax.flatten_util import ravel_pytree
+from jax.typing import DTypeLike
 
 from netket import jax as nkjax
 from netket.hilbert import SpinOrbitalFermions
@@ -220,6 +221,7 @@ class VMC_SR(AbstractOptimizationDriver):
     _chunk_size_bwd: int | None = struct.field(serialize=False)
     _use_ntk: bool = struct.field(serialize=False)
     _on_the_fly: bool = struct.field(serialize=False)
+    _sr_dtype: Any = struct.field(serialize=False)
     _linear_solver: Any = struct.field(serialize=False)
 
     # Internal, experimental mcmc diagnostics for sampling convergence
@@ -256,6 +258,7 @@ class VMC_SR(AbstractOptimizationDriver):
         mode: JacobianMode | None = None,
         use_ntk: bool | None = None,
         on_the_fly: bool | None = None,
+        sr_dtype: DTypeLike | None = None,
         callbacks=(),
     ):
         r"""
@@ -321,6 +324,14 @@ class VMC_SR(AbstractOptimizationDriver):
                 instead of the Quantum Geometric Tensor (QGT), aka switching between
                 SR and minSR. (Defaults to None, which will automatically choose the best
                 method)
+            sr_dtype: The dtype in which the QGT/NTK is contracted and the linear
+                system solved, e.g. `jnp.float64` for a float32 model. (Defaults to
+                None, which uses the dtype of the Jacobian)
+                For large networks, with many parameters and/or samples and highly
+                varying Jacobian values, the construction of the SR linear system
+                can lose precision in some cases; computing it in a higher dtype
+                might help. Only the metric contraction and the solve are affected,
+                while the network keeps running in its own dtype.
             callbacks: Persistent callbacks attached to the driver (see
                 :class:`~netket.driver.AbstractDriver`).
         """
@@ -388,6 +399,7 @@ class VMC_SR(AbstractOptimizationDriver):
         self._use_ntk = use_ntk
         self.mode = mode
         self._on_the_fly = on_the_fly
+        self._sr_dtype = None if sr_dtype is None else jnp.dtype(sr_dtype)
 
         self._linear_solver = linear_solver
 
@@ -505,6 +517,7 @@ class VMC_SR(AbstractOptimizationDriver):
             old_updates=self._old_updates,
             chunk_size=self.chunk_size_bwd,
             weights=pdf,
+            sr_dtype=self._sr_dtype,
         )
 
         return self._loss_stats, self._dp
@@ -598,6 +611,14 @@ class VMC_SR(AbstractOptimizationDriver):
         This usually requires less memory.
         """
         return self._on_the_fly
+
+    @property
+    def sr_dtype(self) -> Any:
+        """
+        The dtype in which the QGT/NTK is contracted and the linear system solved
+        (None: the dtype of the Jacobian).
+        """
+        return self._sr_dtype
 
     @property
     def use_ntk(self) -> bool:

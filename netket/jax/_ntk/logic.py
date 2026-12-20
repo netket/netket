@@ -39,6 +39,8 @@ import jax.numpy as jnp
 from jax.core import ShapedArray
 from jax.interpreters.ad import UndefinedPrimal
 
+from netket.jax._utils_dtype import astype_with_precision
+
 from . import utils
 
 safe_zip = partial(zip, strict=True)
@@ -115,6 +117,8 @@ def empirical_ntk_by_jacobian(
     trace_axes: Axes = (-1,),
     diagonal_axes: Axes = (),
     vmap_axes: VMapAxes = None,
+    contraction_dtype: Any = None,
+    contraction_precision: Any = None,
     **kwargs,
 ) -> EmpiricalKernelFn:
     r"""Returns a function to draw a single sample the NTK of a given network `f`.
@@ -209,6 +213,14 @@ def empirical_ntk_by_jacobian(
         batch elements or no concept of a batch axis at all, `vmap_axes` must be
         set to `None`, to avoid wrong (and potentially silent) results.
 
+      contraction_dtype:
+        dtype in which the Jacobian blocks are contracted (its complex
+        counterpart for complex Jacobians); `None` keeps their own dtype.
+
+      contraction_precision:
+        `jax.lax.Precision` of the contraction (`None`: the backend default,
+        e.g. TF32 for float32 inputs on recent NVIDIA GPUs).
+
     Returns:
       A function `ntk_fn` that computes the empirical ntk.
     """
@@ -223,7 +235,10 @@ def empirical_ntk_by_jacobian(
         def contract(x, y):
             param_axes = list(range(x.ndim))[ndim:]
             contract_axes = _trace_axes + param_axes
-            return _dot_general(x, y, contract_axes, _diagonal_axes) / size
+            return (
+                _dot_general(x, y, contract_axes, _diagonal_axes, contraction_precision)
+                / size
+            )
 
         return jax.tree.reduce(operator.add, jax.tree.map(contract, j1, j2))
 
@@ -284,9 +299,11 @@ def empirical_ntk_by_jacobian(
             j_fn = jax.vmap(j_fn, in_axes=in_axes, out_axes=fx_axis)
 
         def shift(j):
-            if jacobian_shift is None:
-                return j
-            return jax.tree.map(jnp.subtract, j, jacobian_shift)
+            if jacobian_shift is not None:
+                j = jax.tree.map(jnp.subtract, j, jacobian_shift)
+            if contraction_dtype is not None:
+                j = jax.tree.map(lambda a: astype_with_precision(a, contraction_dtype), j)
+            return j
 
         j1 = shift(j_fn(x1, *args1))
         j2 = shift(j_fn(x2, *args2)) if not utils.all_none(x2) else j1
