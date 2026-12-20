@@ -302,7 +302,9 @@ def empirical_ntk_by_jacobian(
             if jacobian_shift is not None:
                 j = jax.tree.map(jnp.subtract, j, jacobian_shift)
             if contraction_dtype is not None:
-                j = jax.tree.map(lambda a: astype_with_precision(a, contraction_dtype), j)
+                j = jax.tree.map(
+                    lambda a: astype_with_precision(a, contraction_dtype), j
+                )
             return j
 
         j1 = shift(j_fn(x1, *args1))
