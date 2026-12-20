@@ -14,6 +14,8 @@
 
 # ruff: noqa: E402
 
+__test__ = False  # Prevent pytest from collecting this module for doctests
+
 """
 Serializers for NetKet types, registered with nqxpack.
 
