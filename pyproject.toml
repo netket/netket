@@ -51,6 +51,7 @@ dependencies = [
 
 [project.optional-dependencies]
 cuda = ["jax[cuda12]; sys_platform == 'linux'"]
+nqxpack = ["nqxpack>=0.2.0"]
 # pyscf 2.15.1 publishes no arm64 macOS wheel and its sdist does not build
 # (libxcfun.patch is missing from it), so cap it on that platform.
 pyscf = [
@@ -100,6 +101,9 @@ docs = [
 [project.scripts]
 djaxrun = "netket.tools.djaxrun:main"
 netket-cite = "netket.utils.citations.cli:cite_cli"
+
+[project.entry-points."nqxpack_registry"]
+netket = "netket._src.nqxpack_registry"
 
 
 [project.urls]
