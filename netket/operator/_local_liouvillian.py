@@ -430,7 +430,7 @@ class LocalLiouvillian(AbstractSuperOperator):
             def matvec(rho_vec):
                 rho = rho_vec.reshape((M, M))
 
-                drho = np.zeros((M, M), dtype=rho.dtype)
+                drho = np.zeros((M, M), dtype=np.result_type(rho.dtype, iHnh.dtype))
 
                 drho += iHnh @ rho + rho @ iHnh.conj().T
                 for J, J_c in zip(J_ops, J_ops_c):
@@ -454,7 +454,7 @@ class LocalLiouvillian(AbstractSuperOperator):
             def matvec(rho_vec):
                 rho = rho_vec[:-1].reshape((M, M))
 
-                out = np.zeros((M**2 + 1), dtype=rho.dtype)
+                out = np.zeros((M**2 + 1), dtype=np.result_type(rho.dtype, iHnh.dtype))
                 drho = out[:-1].reshape((M, M))
 
                 drho += iHnh @ rho + rho @ iHnh.conj().T
