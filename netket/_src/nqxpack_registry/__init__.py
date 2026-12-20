@@ -20,6 +20,4 @@ Importing it registers serializers for all NetKet types (Hilbert spaces,
 samplers, operators, variational states, ...) with nqxpack.
 """
 
-__test__ = False  # Prevent pytest from collecting this module for doctests
-
 from netket._src.nqxpack_registry import serialization  # noqa: F401
