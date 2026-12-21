@@ -45,7 +45,7 @@ class ShardedFieldSpec:
     - **"relaxed"**: Ignore extra data in the sharded data if the target data is smaller
       than the serialized data; error if the target data is larger.
     - **"relaxed-ignore-errors"**: Ignore extra data in the sharded data if the target data is
-      smaller, and do nothing if the target data is larger.
+      smaller, and warn and keep the target data unchanged if the target data is larger.
     - **"relaxed-rng-key"**: Special case for RNG keys, where we can safely truncate the
       serialized data if the target data is larger.
 
@@ -156,6 +156,12 @@ def from_flax_state_dict_sharding_relaxed(
             value_state = value_state[: value_target.shape[sharded_dim]]
     elif serialized_total_sharded_size < target_total_sharded_size:
         if ignore_errors:
+            if jax.process_index() == 0:
+                warnings.warn(
+                    f"Sharded data ({name}) has shape {value_state.shape} but target has shape {value_target.shape}. "
+                    "This probably means that you serialized the data with less nodes. We will ignore the "
+                    "serialized data and keep the target data unchanged."
+                )
             return value_target
         raise ValueError(
             f"\n"

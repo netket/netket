@@ -12,6 +12,8 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+import warnings
+
 from jax import numpy as jnp
 from flax import serialization
 from jax.experimental import multihost_utils
@@ -100,3 +102,38 @@ def test_metropolis_serialization(key_type, sampler, tmp_path_distributed):
 
         # verify that it works
         sa.samples(ma, pars, state=sampler_state_2)
+
+
+@pytest.mark.skipif(jax.process_count() > 1, reason="warning only emitted on process 0")
+def test_metropolis_serialization_smaller_state_warns_and_keeps_target():
+    # Regression test for #2176: loading a state saved with fewer chains
+    # into a larger sampler must warn instead of silently discarding it.
+    hi = nk.hilbert.Spin(0.5, 10)
+    ma = nk.models.RBM()
+    pars = ma.init(jax.random.key(WEIGHT_SEED), jnp.zeros((5, 10)))
+
+    sa_small = nk.sampler.MetropolisLocal(hi, n_chains=6)
+    state_small = sa_small.reset(
+        ma, pars, state=sa_small.init_state(ma, pars, jax.random.key(SAMPLER_SEED))
+    )
+    bindata = serialization.msgpack_serialize(serialization.to_state_dict(state_small))
+
+    sa_large = nk.sampler.MetropolisLocal(hi, n_chains=12)
+    state_target = sa_large.reset(
+        ma,
+        pars,
+        state=sa_large.init_state(ma, pars, jax.random.key(SAMPLER_SEED + 100)),
+    )
+
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        state_loaded = serialization.from_state_dict(
+            state_target, serialization.msgpack_restore(bindata)
+        )
+
+    messages = [str(w.message) for w in caught]
+    assert any("keep the target data unchanged" in m for m in messages)
+    assert any("(σ)" in m for m in messages)
+    # The smaller saved state is ignored: the target state is kept as-is.
+    assert bool(jnp.all(state_loaded.σ == state_target.σ))
+    assert bool(jnp.all(state_loaded.n_accepted_proc == state_target.n_accepted_proc))

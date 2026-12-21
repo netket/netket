@@ -1,3 +1,4 @@
+import warnings
 from typing import Generic, TypeVar
 
 import numpy as np
@@ -8,6 +9,9 @@ import pytest
 from flax import serialization
 
 from netket.utils.struct import Pytree, dataclass, field, static_field, property_cached
+from netket.utils.struct.pytree_serialization_sharding import (
+    from_flax_state_dict_sharding_relaxed,
+)
 
 
 class TestPytree:
@@ -468,3 +472,65 @@ def test_serialize_unwraps_keys():
     assert np.all(jax.random.key_data(obj.a) == jax.random.key_data(obj_load.a))
     assert not jnp.issubdtype(obj_load.b.dtype, jax.dtypes.prng_key)
     assert np.all(obj.b == obj_load.b)
+
+
+@pytest.mark.skipif(jax.process_count() > 1, reason="warning only emitted on process 0")
+@pytest.mark.parametrize("serialized_shape", [(2, 2), (0, 2)])
+def test_relaxed_deserialization_warns_when_discarding(serialized_shape):
+    target = jnp.zeros((4, 2))
+    serialized = jnp.ones(serialized_shape)
+
+    with pytest.warns(UserWarning, match="keep the target data unchanged"):
+        result = from_flax_state_dict_sharding_relaxed(
+            target, serialized, name="sigma", ignore_errors=True
+        )
+
+    assert np.array_equal(result, target)
+
+
+def test_relaxed_deserialization_no_warning_on_exact_size():
+    target = jnp.zeros((2, 2))
+    serialized = jnp.ones((2, 2))
+
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        result = from_flax_state_dict_sharding_relaxed(
+            target, serialized, name="sigma", ignore_errors=True
+        )
+
+    assert caught == []
+    assert np.array_equal(result, serialized)
+
+
+@pytest.mark.skipif(jax.process_count() > 1, reason="warning only emitted on process 0")
+def test_relaxed_deserialization_truncation_warns_once():
+    target = jnp.zeros((2, 2))
+    serialized = jnp.ones((4, 2))
+
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        result = from_flax_state_dict_sharding_relaxed(
+            target, serialized, name="sigma", ignore_errors=True
+        )
+
+    assert len(caught) == 1
+    assert "ignoring the extra data" in str(caught[0].message)
+    assert np.array_equal(result, serialized[:2])
+
+
+@pytest.mark.skipif(jax.process_count() > 1, reason="fakes the process index")
+def test_relaxed_deserialization_no_warning_on_nonzero_process(monkeypatch):
+    # The warning is guarded by process_index() == 0, mirroring the
+    # truncation warning, so only one process warns in multi-process runs.
+    monkeypatch.setattr(jax, "process_index", lambda: 1)
+    target = jnp.zeros((4, 2))
+    serialized = jnp.ones((2, 2))
+
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        result = from_flax_state_dict_sharding_relaxed(
+            target, serialized, name="sigma", ignore_errors=True
+        )
+
+    assert caught == []
+    assert np.array_equal(result, target)
