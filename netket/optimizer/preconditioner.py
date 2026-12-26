@@ -115,7 +115,7 @@ class AbstractLinearPreconditioner(struct.Pytree, mutable=True):
     ) -> PyTree:
         self._lhs = self.lhs_constructor(vstate, step)
 
-        x0 = self.x0 if self.solver_restart else None
+        x0 = None if self.solver_restart else self.x0
         self.x0, self.info = self._lhs.solve(self.solver, gradient, x0=x0)
 
         return self.x0
