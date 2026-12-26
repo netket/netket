@@ -57,9 +57,7 @@ def test_solver_restart():
             assert float(jnp.linalg.norm(matrix @ second - rhs)) > 0.1
         else:
             np.testing.assert_array_equal(guesses[1], first)
-            np.testing.assert_allclose(
-                second, expected, rtol=1e-5, atol=1e-6
-            )
+            np.testing.assert_allclose(second, expected, rtol=1e-5, atol=1e-6)
 
 
 def test_direct_solver_restart():
